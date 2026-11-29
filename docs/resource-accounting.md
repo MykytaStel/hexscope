@@ -80,3 +80,27 @@ Focused checks (in addition to the 0.25-A gates):
 cargo test -p hexscope-core --all-features zip::extract::tests
 cargo test -p hexscope-core --no-default-features zip::extract::tests
 ```
+
+## 0.25-B — aggregate ZIP metadata inspection
+
+The opt-in `zip::parse_zip_budgeted` passes one budget through the existing
+Office property/body/sheet/slide readers, embedded workbook extraction and
+its inner metadata reads, Office traces and photographs, ODF detection and
+metadata, and AppleDouble reads. The legacy parser still uses its original
+per-entry caps and borrowed stored-photo path. The budgeted photo path uses
+owned extraction and charges its logical output allocation.
+
+The first typed budget failure is sticky for the metadata operation; later
+reads are skipped. The API returns that error rather than a potentially
+misleading complete document. Existing per-entry errors still have their
+legacy handling. Root archive depth is zero; the existing one-level embedded
+ZIP traversal checks depth one before reading the inner directory. This
+slice does not introduce recursive traversal, meter structural parsing, XML
+allocation, image decoder work, or actual heap usage. No default limits or
+CLI/WASM behavior are changed. Partial evidence and status propagation are
+follow-up work; no successful result implies exhaustive format coverage.
+
+```sh
+cargo test -p hexscope-core --all-features zip::metadata_budget_tests
+cargo test -p hexscope-core --no-default-features zip::metadata_budget_tests
+```
