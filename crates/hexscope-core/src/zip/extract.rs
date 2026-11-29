@@ -439,7 +439,8 @@ mod tests {
         let doc = parse_zip(&b.bytes);
         let mut entry = doc.entries[0].clone();
         entry.crc32 ^= 1;
-        let mut budget = extraction_budget(entry.compressed, entry.uncompressed, entry.uncompressed);
+        let mut budget =
+            extraction_budget(entry.compressed, entry.uncompressed, entry.uncompressed);
         assert!(matches!(
             extract_budgeted(&b.bytes, &entry, u64::MAX, &mut budget),
             Err(BudgetedExtractError::Extract(ExtractError::Crc { .. }))
