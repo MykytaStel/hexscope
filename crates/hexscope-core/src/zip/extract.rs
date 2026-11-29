@@ -4,6 +4,7 @@
 use super::ZipEntry;
 use crate::crc32::crc32;
 use crate::inflate::{InflateError, NoTrace, inflate};
+use crate::resource::{BudgetError, ResourceBudget, ResourceKind};
 use std::borrow::Cow;
 #[cfg(any(feature = "zip-bzip2", feature = "zip-zstd"))]
 use std::io::Read;
@@ -45,6 +46,10 @@ pub(super) fn extract_view<'a>(
     entry: &ZipEntry,
     limit: u64,
 ) -> Result<Cow<'a, [u8]>, ExtractError> {
+    extract_compressed_view(source_bytes(data, entry)?, entry, limit)
+}
+
+fn source_bytes<'a>(data: &'a [u8], entry: &ZipEntry) -> Result<&'a [u8], ExtractError> {
     if entry.is_encrypted() {
         return Err(ExtractError::Encrypted);
     }
@@ -54,9 +59,7 @@ pub(super) fn extract_view<'a>(
     let start = usize::try_from(entry.data.start).map_err(|_| ExtractError::OutOfRange)?;
     let end = entry.data.checked_end().ok_or(ExtractError::OutOfRange)?;
     let end = usize::try_from(end).map_err(|_| ExtractError::OutOfRange)?;
-    let bytes = data.get(start..end).ok_or(ExtractError::OutOfRange)?;
-
-    extract_compressed_view(bytes, entry, limit)
+    data.get(start..end).ok_or(ExtractError::OutOfRange)
 }
 
 /// Decompresses one entry from exactly its compressed bytes, read separately
@@ -68,6 +71,94 @@ pub fn extract_compressed(
     limit: u64,
 ) -> Result<Vec<u8>, ExtractError> {
     extract_compressed_view(bytes, entry, limit).map(Cow::into_owned)
+}
+
+/// Resource admission failures are distinct from malformed archive data.
+/// The existing extraction error API remains unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BudgetedExtractError {
+    Budget(BudgetError),
+    Extract(ExtractError),
+}
+
+impl From<BudgetError> for BudgetedExtractError {
+    fn from(error: BudgetError) -> Self {
+        Self::Budget(error)
+    }
+}
+
+impl From<ExtractError> for BudgetedExtractError {
+    fn from(error: ExtractError) -> Self {
+        Self::Extract(error)
+    }
+}
+
+/// Extract an owned entry using a shared cumulative budget and the existing
+/// per-entry output ceiling. Reuse the budget across entries and archives.
+pub fn extract_budgeted(
+    data: &[u8],
+    entry: &ZipEntry,
+    limit: u64,
+    budget: &mut ResourceBudget,
+) -> Result<Vec<u8>, BudgetedExtractError> {
+    budget.checkpoint()?;
+    extract_compressed_budgeted(source_bytes(data, entry)?, entry, limit, budget)
+}
+
+/// Budgeted extraction from an exact compressed range. Charges admitted
+/// compressed bytes and declared output bytes (including owned output
+/// allocation) before decoding. Failed decoding or CRC checks do not refund
+/// charges. Decoder scratch allocations and CPU work are not measured here.
+///
+/// A false, understated output size cannot bypass the reservation: the
+/// decoder is capped at that size. Such streams may report TooLarge rather
+/// than SizeMismatch, unlike the legacy API.
+pub fn extract_compressed_budgeted(
+    bytes: &[u8],
+    entry: &ZipEntry,
+    limit: u64,
+    budget: &mut ResourceBudget,
+) -> Result<Vec<u8>, BudgetedExtractError> {
+    budget.checkpoint()?;
+    if entry.is_encrypted() {
+        return Err(ExtractError::Encrypted.into());
+    }
+    if entry.data.len != entry.compressed || bytes.len() as u64 != entry.compressed {
+        return Err(ExtractError::OutOfRange.into());
+    }
+    if entry.uncompressed > limit {
+        return Err(ExtractError::TooLarge.into());
+    }
+    match entry.method {
+        0 | 8 => {}
+        #[cfg(feature = "zip-bzip2")]
+        12 => {}
+        #[cfg(feature = "zip-zstd")]
+        93 => {}
+        method => return Err(ExtractError::Unsupported(method).into()),
+    }
+    if entry.method == 0 && entry.compressed != entry.uncompressed {
+        return Err(ExtractError::SizeMismatch {
+            expected: entry.uncompressed,
+            actual: entry.compressed,
+        }
+        .into());
+    }
+
+    let charges = [
+        (ResourceKind::ReadBytes, entry.compressed),
+        (ResourceKind::ExpandedBytes, entry.uncompressed),
+        (ResourceKind::AllocationBytes, entry.uncompressed),
+    ];
+    // All dimensions must admit the operation before any is charged.
+    // The kinds are distinct and the budget is exclusively borrowed.
+    for (kind, amount) in charges {
+        budget.check(kind, amount)?;
+    }
+    for (kind, amount) in charges {
+        budget.charge(kind, amount)?;
+    }
+    extract_compressed(bytes, entry, entry.uncompressed).map_err(Into::into)
 }
 
 fn extract_compressed_view<'a>(
@@ -238,6 +329,144 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    fn extraction_budget(read: u64, expanded: u64, allocation: u64) -> ResourceBudget {
+        use crate::resource::{ResourceAmounts, ResourceLimits};
+
+        ResourceBudget::new(ResourceLimits {
+            totals: ResourceAmounts {
+                read_bytes: read,
+                expanded_bytes: expanded,
+                allocation_bytes: allocation,
+                ..Default::default()
+            },
+            max_depth: 0,
+        })
+    }
+
+    #[test]
+    fn budgeted_entries_share_exact_limits_across_both_apis() {
+        let a = archive();
+        let b = build(&a);
+        let doc = parse_zip(&b.bytes);
+        let stored = &doc.entries[0];
+        let deflated = &doc.entries[1];
+        let read = stored.compressed + deflated.compressed;
+        let expanded = stored.uncompressed + deflated.uncompressed;
+        let mut budget = extraction_budget(read, expanded, expanded);
+        assert_eq!(
+            extract_budgeted(&b.bytes, stored, stored.uncompressed, &mut budget),
+            Ok(a.entries[0].data.clone())
+        );
+        let bytes = &b.bytes[deflated.data.start as usize..deflated.data.end() as usize];
+        assert_eq!(
+            extract_compressed_budgeted(bytes, deflated, deflated.uncompressed, &mut budget),
+            Ok(a.entries[1].data.clone())
+        );
+        assert_eq!(budget.used().read_bytes, read);
+        assert_eq!(budget.used().expanded_bytes, expanded);
+        assert_eq!(budget.used().allocation_bytes, expanded);
+        let before = budget.used();
+        assert!(matches!(
+            extract_budgeted(&b.bytes, stored, u64::MAX, &mut budget),
+            Err(BudgetedExtractError::Budget(BudgetError::Exhausted {
+                kind: ResourceKind::ReadBytes,
+                ..
+            }))
+        ));
+        assert_eq!(budget.used(), before);
+    }
+
+    #[test]
+    fn budgeted_admission_is_atomic_for_each_dimension() {
+        let b = build(&archive());
+        let doc = parse_zip(&b.bytes);
+        let entry = &doc.entries[1];
+        for (read, expanded, allocation, expected) in [
+            (
+                entry.compressed - 1,
+                entry.uncompressed,
+                entry.uncompressed,
+                ResourceKind::ReadBytes,
+            ),
+            (
+                entry.compressed,
+                entry.uncompressed - 1,
+                entry.uncompressed,
+                ResourceKind::ExpandedBytes,
+            ),
+            (
+                entry.compressed,
+                entry.uncompressed,
+                entry.uncompressed - 1,
+                ResourceKind::AllocationBytes,
+            ),
+        ] {
+            let mut budget = extraction_budget(read, expanded, allocation);
+            assert!(matches!(
+                extract_budgeted(&b.bytes, entry, u64::MAX, &mut budget),
+                Err(BudgetedExtractError::Budget(BudgetError::Exhausted { kind, .. }))
+                    if kind == expected
+            ));
+            assert_eq!(budget.used(), Default::default());
+        }
+    }
+
+    #[test]
+    fn budgeted_false_size_is_capped_and_failed_work_stays_charged() {
+        let b = build(&archive());
+        let doc = parse_zip(&b.bytes);
+        let mut entry = doc.entries[1].clone();
+        entry.uncompressed = 1;
+        let mut budget = extraction_budget(entry.compressed, 1, 1);
+        assert_eq!(
+            extract_budgeted(&b.bytes, &entry, u64::MAX, &mut budget),
+            Err(BudgetedExtractError::Extract(ExtractError::TooLarge))
+        );
+        assert_eq!(budget.used().expanded_bytes, 1);
+        assert_eq!(budget.used().allocation_bytes, 1);
+        assert_eq!(budget.used().read_bytes, entry.compressed);
+        assert!(matches!(
+            extract_budgeted(&b.bytes, &entry, u64::MAX, &mut budget),
+            Err(BudgetedExtractError::Budget(BudgetError::Exhausted { .. }))
+        ));
+    }
+
+    #[test]
+    fn budgeted_crc_failure_keeps_reservation() {
+        let b = build(&archive());
+        let doc = parse_zip(&b.bytes);
+        let mut entry = doc.entries[0].clone();
+        entry.crc32 ^= 1;
+        let mut budget =
+            extraction_budget(entry.compressed, entry.uncompressed, entry.uncompressed);
+        assert!(matches!(
+            extract_budgeted(&b.bytes, &entry, u64::MAX, &mut budget),
+            Err(BudgetedExtractError::Extract(ExtractError::Crc { .. }))
+        ));
+        assert_eq!(budget.used().expanded_bytes, entry.uncompressed);
+        assert_eq!(budget.used().allocation_bytes, entry.uncompressed);
+        assert_eq!(budget.used().read_bytes, entry.compressed);
+    }
+
+    #[test]
+    fn budgeted_cancellation_and_local_limit_precede_decoding() {
+        let b = build(&archive());
+        let doc = parse_zip(&b.bytes);
+        let entry = &doc.entries[1];
+        let mut budget = extraction_budget(u64::MAX, u64::MAX, u64::MAX);
+        assert_eq!(
+            extract_budgeted(&b.bytes, entry, entry.uncompressed - 1, &mut budget),
+            Err(BudgetedExtractError::Extract(ExtractError::TooLarge))
+        );
+        assert_eq!(budget.used(), Default::default());
+        budget.cancel();
+        assert_eq!(
+            extract_budgeted(&b.bytes, entry, u64::MAX, &mut budget),
+            Err(BudgetedExtractError::Budget(BudgetError::Cancelled))
+        );
+        assert_eq!(budget.used(), Default::default());
     }
 
     #[test]

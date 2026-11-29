@@ -22,7 +22,10 @@ pub(crate) mod write;
 use crate::fixed::fixed;
 use crate::model::{ByteRange, NodeId, NodeKind, ParseTree, Value};
 use crate::reader::Reader;
-pub use extract::{ExtractError, extract, extract_compressed};
+pub use extract::{
+    BudgetedExtractError, ExtractError, extract, extract_budgeted, extract_compressed,
+    extract_compressed_budgeted,
+};
 use fields::{Fields, WinZipAes, Zip64Need, display, method_name};
 pub use office::DocumentFact;
 
