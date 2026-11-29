@@ -9,11 +9,11 @@
 //! Read with the same tag reader as Office files: no XML parser, no DTDs,
 //! no entities beyond the predefined and numeric ones.
 
+use super::metadata_reader::MetadataReader;
 use super::office::{
     DocumentFact, MAX_PART, attribute, by, cap, date_time, decode, duration, element_text,
     find_tag, plural, texts,
 };
-use super::metadata_reader::MetadataReader;
 use super::{ZipEntry, extract};
 use crate::model::NodeId;
 

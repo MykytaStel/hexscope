@@ -57,7 +57,11 @@ fn office_properties_use_one_budget_and_preserve_legacy_facts() {
 #[test]
 fn nested_workbook_shares_outer_reservation_and_checks_depth() {
     let nested = build(&Archive {
-        entries: vec![Entry::new("xl/workbook.xml", b"<sheet name=\"Private\"/>", 8)],
+        entries: vec![Entry::new(
+            "xl/workbook.xml",
+            b"<sheet name=\"Private\"/>",
+            8,
+        )],
         ..Default::default()
     })
     .bytes;

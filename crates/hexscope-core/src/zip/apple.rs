@@ -6,11 +6,11 @@
 //! addresses), with which app and when (`com.apple.quarantine`), and the
 //! tags someone gave it in the Finder.
 
-use super::office::DocumentFact;
 use super::ZipEntry;
 #[cfg(test)]
 use super::extract;
 use super::metadata_reader::MetadataReader;
+use super::office::DocumentFact;
 
 /// AppleDouble entries read, and how large each may be.
 const MAX_FILES: usize = 200;
