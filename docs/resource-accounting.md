@@ -48,3 +48,35 @@ cargo test --workspace --all-features
 Run the existing CI and WASM size/capability gates before merging. This slice
 does not claim production enforcement, physical device measurements or a
 completed 0.25-A migration.
+
+## 0.25-B — opt-in ZIP extraction
+
+`zip::extract_budgeted` and `zip::extract_compressed_budgeted` share the
+caller's budget across repeated or nested extraction requests. Existing
+`extract` and `extract_compressed` retain their signatures and behavior.
+
+For each admitted owned extraction, reserve compressed input bytes as read
+bytes and the declared uncompressed size as both expanded and requested
+output allocation bytes. Validate the existing per-entry limit first, then
+check all three distinct counters before changing any of them. A failed
+admission leaves totals unchanged; decoder/CRC failures retain charges.
+The actual decoder output ceiling is the declared size, preventing an
+understated directory record from bypassing the reservation. Such malformed
+compressed streams may return `ExtractError::TooLarge` rather than the
+legacy API's `SizeMismatch`. Stored entries with contradictory sizes are
+rejected before copying. Encryption, range, compression method, exact size
+and CRC checks remain in force.
+
+This is logical output admission, not allocator capacity, scratch-space,
+Zstandard window, CPU or physical memory accounting. The cancellation check
+is at the extraction boundary, not inside decoders. Callers still own depth
+checks and must reuse one budget; Office and browser/CLI call sites have not
+yet migrated. Typed budget errors are separate from extraction errors, but
+not yet wired to inspection status. No limits or WASM wire contracts change.
+
+Focused checks (in addition to the 0.25-A gates):
+
+```sh
+cargo test -p hexscope-core --all-features zip::extract::tests
+cargo test -p hexscope-core --no-default-features zip::extract::tests
+```
