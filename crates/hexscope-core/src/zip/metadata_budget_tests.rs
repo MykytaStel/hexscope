@@ -1,6 +1,10 @@
 use super::testing::{Archive, Entry, build};
-use super::{parse_zip, parse_zip_budgeted};
+use super::{inspect_zip_budgeted, parse_zip, parse_zip_budgeted};
+use crate::coverage::{CoverageScorecard, CoverageStatus};
+use crate::docs::Concern;
+use crate::document::Document;
 use crate::resource::{BudgetError, ResourceAmounts, ResourceBudget, ResourceKind, ResourceLimits};
+use crate::summary::summary_of;
 
 fn budget(expanded: u64, max_depth: u32) -> ResourceBudget {
     ResourceBudget::new(ResourceLimits {
@@ -128,6 +132,82 @@ fn cancelled_analysis_admits_no_metadata_work() {
     b.cancel();
     assert!(matches!(
         parse_zip_budgeted(&office(), &mut b),
+        Err(BudgetError::Cancelled)
+    ));
+    assert_eq!(b.used(), ResourceAmounts::default());
+}
+
+#[test]
+fn partial_inspection_keeps_prior_facts_without_damage_or_false_complete() {
+    let bytes = office();
+    let legacy = parse_zip(&bytes);
+    let first_size = legacy.entries[0].uncompressed;
+    let mut b = budget(first_size, 0);
+    let inspected = inspect_zip_budgeted(&bytes, &mut b).unwrap();
+    assert_eq!(inspected.entries(), legacy.entries.as_slice());
+    assert!(matches!(
+        inspected.limitation(),
+        Some(BudgetError::Exhausted {
+            kind: ResourceKind::ExpandedBytes,
+            ..
+        })
+    ));
+    assert!(inspected.facts().iter().any(|f| f.kind == "author"));
+    assert!(!inspected.facts().iter().any(|f| f.kind == "company"));
+    let summary = inspected.summary();
+    assert_eq!(summary.inspection_status(), CoverageStatus::Partial);
+    assert_eq!(summary.count(Concern::Damage), 0);
+    let mut scorecard = CoverageScorecard::default();
+    scorecard.record(&summary, bytes.len() as u64, std::time::Duration::ZERO);
+    let row = scorecard.formats().next().unwrap();
+    assert_eq!((row.complete, row.partial, row.unsupported), (0, 1, 0));
+    assert!(inspected.into_result().is_err());
+}
+
+#[test]
+fn unrestricted_budget_summary_matches_legacy() {
+    let bytes = office();
+    let mut b = budget(u64::MAX, 1);
+    let inspected = inspect_zip_budgeted(&bytes, &mut b).unwrap();
+    assert_eq!(inspected.limitation(), None);
+    assert_eq!(
+        inspected.summary(),
+        summary_of(&Document::Zip(parse_zip(&bytes)))
+    );
+    assert!(inspected.into_result().is_ok());
+}
+
+#[test]
+fn interrupted_sheet_aggregation_does_not_publish_prefix_as_total() {
+    let bytes = build(&Archive {
+        entries: vec![
+            Entry::new("docProps/core.xml", b"<dc:creator>Olena</dc:creator>", 0),
+            Entry::new("xl/worksheets/sheet1.xml", b"<row hidden=\"1\"/>", 0),
+            Entry::new("xl/worksheets/sheet2.xml", b"<row hidden=\"1\"/>", 0),
+        ],
+        ..Default::default()
+    })
+    .bytes;
+    let legacy = parse_zip(&bytes);
+    assert!(legacy.facts.iter().any(|f| f.kind == "hiddencells"));
+    let first_two: u64 = legacy.entries[..2].iter().map(|e| e.uncompressed).sum();
+    let mut b = budget(first_two, 0);
+    let inspected = inspect_zip_budgeted(&bytes, &mut b).unwrap();
+    assert_eq!(
+        inspected.summary().inspection_status(),
+        CoverageStatus::Partial
+    );
+    assert!(inspected.facts().iter().any(|f| f.kind == "author"));
+    assert!(!inspected.facts().iter().any(|f| f.kind == "hiddencells"));
+    assert_eq!(b.used().expanded_bytes, first_two);
+}
+
+#[test]
+fn cancelled_partial_api_stops_before_root_parsing() {
+    let mut b = budget(u64::MAX, 1);
+    b.cancel();
+    assert!(matches!(
+        inspect_zip_budgeted(&office(), &mut b),
         Err(BudgetError::Cancelled)
     ));
     assert_eq!(b.used(), ResourceAmounts::default());

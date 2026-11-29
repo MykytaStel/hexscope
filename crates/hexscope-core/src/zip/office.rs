@@ -152,11 +152,31 @@ pub(super) fn document_facts(
             links = word_links(&rels, &xml, node);
         }
     }
-    sheets_and_slides(data, entries, &mut facts, tree, reader);
-    facts.extend(photo_facts(data, entries, is_media, reader));
-    facts.extend(embedded_facts(data, entries, reader));
+    // Aggregate results must not describe a prefix as the whole document.
+    // Keep earlier independent evidence and the original finding order.
+    if reader.finish().is_ok() {
+        let before = facts.len();
+        sheets_and_slides(data, entries, &mut facts, tree, reader);
+        if reader.finish().is_err() {
+            facts.truncate(before);
+        }
+    }
+    if reader.finish().is_ok() {
+        facts.extend(photo_facts(data, entries, is_media, reader));
+    }
+    if reader.finish().is_ok() {
+        let embedded = embedded_facts(data, entries, reader);
+        if reader.finish().is_ok() {
+            facts.extend(embedded);
+        }
+    }
     facts.extend(links);
-    facts.extend(super::traces::trace_facts(data, entries, reader));
+    if reader.finish().is_ok() {
+        let traces = super::traces::trace_facts(data, entries, reader);
+        if reader.finish().is_ok() {
+            facts.extend(traces);
+        }
+    }
     facts
 }
 

@@ -22,10 +22,12 @@ pub(crate) mod testing;
 pub(crate) mod traces;
 pub(crate) mod write;
 
+use crate::document::Document;
 use crate::fixed::fixed;
 use crate::model::{ByteRange, NodeId, NodeKind, ParseTree, Value};
 use crate::reader::Reader;
 use crate::resource::{BudgetError, ResourceBudget};
+use crate::summary::{Summary, summary_of};
 pub use extract::{
     BudgetedExtractError, ExtractError, extract, extract_budgeted, extract_compressed,
     extract_compressed_budgeted,
@@ -119,11 +121,84 @@ pub fn parse_zip_budgeted(
     data: &[u8],
     budget: &mut ResourceBudget,
 ) -> Result<ZipDocument, BudgetError> {
+    inspect_zip_budgeted(data, budget)?.into_result()
+}
+
+/// A ZIP inspection with its resource limitation, if any. The underlying
+/// document is private so callers cannot accidentally summarize incomplete
+/// metadata as an ordinary, unrestricted ZIP inspection.
+#[derive(Debug)]
+pub struct BudgetedZipInspection {
+    document: Document,
+    limitation: Option<BudgetError>,
+}
+
+impl BudgetedZipInspection {
+    fn zip(&self) -> &ZipDocument {
+        match &self.document {
+            Document::Zip(zip) => zip,
+            _ => unreachable!("budgeted ZIP inspection always contains a ZIP"),
+        }
+    }
+
+    pub fn limitation(&self) -> Option<BudgetError> {
+        self.limitation
+    }
+
+    pub fn tree(&self) -> &ParseTree {
+        &self.zip().tree
+    }
+
+    pub fn entries(&self) -> &[ZipEntry] {
+        &self.zip().entries
+    }
+
+    /// Findings supported by the completed reads. Unfinished aggregate
+    /// stages are discarded rather than reporting prefix counts as totals.
+    pub fn facts(&self) -> &[DocumentFact] {
+        &self.zip().facts
+    }
+
+    /// The normal structural summary, forced partial on resource exhaustion.
+    /// Resource limitations do not create damage problems.
+    pub fn summary(&self) -> Summary {
+        let mut summary = summary_of(&self.document);
+        if self.limitation.is_some() {
+            summary.complete = false;
+        }
+        summary
+    }
+
+    /// Preserve the strict extraction contract: only a resource-unlimited
+    /// result may be converted to a normal ZIP document. Structural damage
+    /// and other legacy incompleteness are still reported as usual.
+    pub fn into_result(self) -> Result<ZipDocument, BudgetError> {
+        if let Some(error) = self.limitation {
+            return Err(error);
+        }
+        match self.document {
+            Document::Zip(zip) => Ok(zip),
+            _ => unreachable!("budgeted ZIP inspection always contains a ZIP"),
+        }
+    }
+}
+
+/// Inspect ZIP metadata while retaining validated evidence after a resource
+/// limit. Failure at the root checkpoint returns an error without parsing.
+/// After admission, a resource stop returns a partial inspection containing
+/// the typed limitation and already supported evidence. As before, directory
+/// parsing and XML/decoder internals are not resource-metered.
+pub fn inspect_zip_budgeted(
+    data: &[u8],
+    budget: &mut ResourceBudget,
+) -> Result<BudgetedZipInspection, BudgetError> {
     budget.check_depth(0)?;
     let reader = metadata_reader::MetadataReader::new(Some(budget));
     let document = parse_zip_with_reader(data, &reader);
-    reader.finish()?;
-    Ok(document)
+    Ok(BudgetedZipInspection {
+        document: Document::Zip(document),
+        limitation: reader.finish().err(),
+    })
 }
 
 fn parse_zip_with_reader(data: &[u8], reader: &metadata_reader::MetadataReader<'_>) -> ZipDocument {
@@ -138,7 +213,12 @@ fn parse_zip_with_reader(data: &[u8], reader: &metadata_reader::MetadataReader<'
         facts.extend(odf::odf_facts(data, &entries, reader));
         facts.extend(office::photo_facts(data, &entries, odf::is_picture, reader));
     }
-    facts.extend(apple::mac_facts(data, &entries, reader));
+    if reader.finish().is_ok() {
+        let mac = apple::mac_facts(data, &entries, reader);
+        if reader.finish().is_ok() {
+            facts.extend(mac);
+        }
+    }
     ZipDocument {
         tree,
         entries,
