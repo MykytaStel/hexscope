@@ -1,0 +1,50 @@
+# Shared resource accounting — 0.25-A
+
+This first slice introduces `hexscope_core::resource` without changing existing
+parser limits, dispatch, findings, or the CLI/WASM wire format.
+
+## Contract
+
+- One operation owns a mutable `ResourceBudget`; child calls borrow it.
+- Cumulative counters track admitted read bytes, requested allocation bytes,
+  nodes, expanded output bytes and caller-defined work units.
+- Allocation accounting is cumulative requested bytes, **not** actual RSS,
+  live heap, allocator overhead or measured peak memory. It is not refunded.
+- Charge before the work; a failed charge changes no counters. Successfully
+  admitted work remains charged if the subsequent operation fails.
+- Repeated reads count again. Work units must be documented by each caller.
+- Root depth is zero. Depth is an absolute caller-supplied value, not a
+  cumulative count; child depth must be computed with checked arithmetic.
+- Cancellation is sticky and cooperative in the current operation. This
+  primitive does not signal a browser worker or interrupt a running decoder.
+- Budget exhaustion and cancellation are typed limitations, not file damage.
+  The existing inspection status is unchanged until integration.
+
+All limits are explicit. No format limit is increased and no default admission
+policy is introduced in this slice. The counters use checked admission on
+u64 totals so the contract is identical on native and wasm32 targets.
+
+## Next integration
+
+1. Audit existing per-format caps and map their units and ownership.
+2. Add budget-aware extraction and nested traversal entry points, retaining
+   current APIs and local caps until aggregate behavior is measured.
+3. Connect typed limitations to partial inspection status and existing
+   cancellation boundaries; verify native/browser parity.
+4. Extend accounting to tree growth, long scans and other bounded operations.
+   Track live retained memory separately if required; do not mislabel
+   cumulative allocation requests as heap measurements.
+
+## Acceptance
+
+```sh
+cargo fmt --all -- --check
+cargo test -p hexscope-core --all-features resource::tests
+cargo test -p hexscope-core --no-default-features resource::tests
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+```
+
+Run the existing CI and WASM size/capability gates before merging. This slice
+does not claim production enforcement, physical device measurements or a
+completed 0.25-A migration.
