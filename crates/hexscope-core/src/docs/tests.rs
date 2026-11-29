@@ -219,8 +219,7 @@ fn every_explanation_given_is_listed_and_keys_name_one_sentence() {
 #[cfg(not(feature = "explain"))]
 #[test]
 fn every_explanation_key_is_listed_without_text() {
-    let keys: std::collections::BTreeSet<_> =
-        every().into_iter().map(|(_, doc)| doc.key).collect();
+    let keys: std::collections::BTreeSet<_> = every().into_iter().map(|(_, d)| d.key).collect();
     assert!(!keys.is_empty());
 
     for (name, bytes) in fixtures().into_iter().chain(damaged()) {
