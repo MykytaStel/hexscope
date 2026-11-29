@@ -9,6 +9,7 @@
 //! Read with the same tag reader as Office files: no XML parser, no DTDs,
 //! no entities beyond the predefined and numeric ones.
 
+use super::metadata_reader::MetadataReader;
 use super::office::{
     DocumentFact, MAX_PART, attribute, by, cap, date_time, decode, duration, element_text,
     find_tag, plural, texts,
@@ -27,10 +28,18 @@ const TINY: u32 = 16;
 
 /// Whether the archive is an OpenDocument file, by what its `mimetype` entry says.
 pub(crate) fn is_odf(data: &[u8], entries: &[ZipEntry]) -> bool {
+    is_odf_with_reader(data, entries, &MetadataReader::new(None))
+}
+
+pub(super) fn is_odf_with_reader(
+    data: &[u8],
+    entries: &[ZipEntry],
+    reader: &MetadataReader<'_>,
+) -> bool {
     entries
         .iter()
         .find(|e| e.name == "mimetype" && e.uncompressed <= 256)
-        .and_then(|e| extract(data, e, 256).ok())
+        .and_then(|e| reader.owned(data, e, 256))
         .is_some_and(|b| b.starts_with(MIME))
 }
 
@@ -39,12 +48,16 @@ pub(crate) fn is_picture(name: &str) -> bool {
     name.starts_with("Pictures/")
 }
 
-pub(super) fn odf_facts(data: &[u8], entries: &[ZipEntry]) -> Vec<DocumentFact> {
+pub(super) fn odf_facts(
+    data: &[u8],
+    entries: &[ZipEntry],
+    reader: &MetadataReader<'_>,
+) -> Vec<DocumentFact> {
     let read = |name: &str, max: u64| {
         let e = entries
             .iter()
             .find(|e| e.name == name && e.uncompressed <= max)?;
-        let bytes = extract(data, e, max).ok()?;
+        let bytes = reader.owned(data, e, max)?;
         Some((String::from_utf8_lossy(&bytes).into_owned(), e.node))
     };
     let mut facts = Vec::new();
@@ -111,7 +124,7 @@ pub(super) fn odf_facts(data: &[u8], entries: &[ZipEntry]) -> Vec<DocumentFact> 
     if let Some(e) = entries
         .iter()
         .find(|e| e.name == THUMBNAIL && e.uncompressed <= MAX_PART)
-        && let Ok(png) = extract(data, e, MAX_PART)
+        && let Some(png) = reader.owned(data, e, MAX_PART)
         && let Some((w, h)) = png_size(&png)
         && w > TINY
         && h > TINY

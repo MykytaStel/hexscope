@@ -8,7 +8,8 @@
 //! the predefined and numeric ones. Nothing in these files can make it do
 //! more work than a scan of their bytes.
 
-use super::{ZipEntry, extract};
+use super::ZipEntry;
+use super::metadata_reader::MetadataReader;
 use crate::exif::PhotoFacts;
 pub use crate::facts::DocumentFact;
 use crate::fixed::fixed;
@@ -36,11 +37,17 @@ fn xml_string(bytes: Vec<u8>) -> String {
 }
 
 #[inline(never)]
-fn read_xml(data: &[u8], entries: &[ZipEntry], name: &str, limit: u64) -> Option<(String, NodeId)> {
+fn read_xml(
+    data: &[u8],
+    entries: &[ZipEntry],
+    name: &str,
+    limit: u64,
+    reader: &MetadataReader<'_>,
+) -> Option<(String, NodeId)> {
     let e = entries
         .iter()
         .find(|e| e.name == name && e.uncompressed <= limit)?;
-    let bytes = extract(data, e, limit).ok()?;
+    let bytes = reader.owned(data, e, limit)?;
     Some((xml_string(bytes), e.node))
 }
 
@@ -48,8 +55,9 @@ pub(super) fn document_facts(
     data: &[u8],
     entries: &[ZipEntry],
     tree: &mut ParseTree,
+    reader: &MetadataReader<'_>,
 ) -> Vec<DocumentFact> {
-    let read = |name: &str| read_xml(data, entries, name, MAX_PROPS);
+    let read = |name: &str| read_xml(data, entries, name, MAX_PROPS, reader);
     let mut facts = Vec::new();
     let mut push = |kind, text: Option<String>, node| {
         if let Some(text) = text {
@@ -97,7 +105,7 @@ pub(super) fn document_facts(
         push("custom", others, node);
     }
 
-    let read_part = |name: &str| read_xml(data, entries, name, MAX_PART);
+    let read_part = |name: &str| read_xml(data, entries, name, MAX_PART, reader);
     if let Some((xml, node)) = read_part("word/comments.xml") {
         let mut authors = Vec::new();
         let mut n = 0;
@@ -144,11 +152,11 @@ pub(super) fn document_facts(
             links = word_links(&rels, &xml, node);
         }
     }
-    sheets_and_slides(data, entries, &mut facts, tree);
-    facts.extend(photo_facts(data, entries, is_media));
-    facts.extend(embedded_facts(data, entries));
+    sheets_and_slides(data, entries, &mut facts, tree, reader);
+    facts.extend(photo_facts(data, entries, is_media, reader));
+    facts.extend(embedded_facts(data, entries, reader));
     facts.extend(links);
-    facts.extend(super::traces::trace_facts(data, entries));
+    facts.extend(super::traces::trace_facts(data, entries, reader));
     facts
 }
 
@@ -267,10 +275,14 @@ pub(crate) const MAX_EMBEDDED: usize = 16;
 /// document goes, all of it — every sheet of the workbook, not only the
 /// numbers the chart shows — with its own sheet names and author.
 #[inline(never)]
-fn embedded_facts(data: &[u8], entries: &[ZipEntry]) -> Vec<DocumentFact> {
+fn embedded_facts(
+    data: &[u8],
+    entries: &[ZipEntry],
+    reader: &MetadataReader<'_>,
+) -> Vec<DocumentFact> {
     let read = |e: &ZipEntry, max: u64| {
         (e.uncompressed <= max)
-            .then(|| extract(data, e, max).ok())
+            .then(|| reader.owned(data, e, max))
             .flatten()
     };
     // Which chart draws from which file: its number, and its links.
@@ -324,11 +336,11 @@ fn embedded_facts(data: &[u8], entries: &[ZipEntry]) -> Vec<DocumentFact> {
         };
         // A document of its own: its sheets, and who made it.
         let mut authors = Vec::new();
-        if bytes.starts_with(&super::MAGIC) {
+        if bytes.starts_with(&super::MAGIC) && reader.allow_depth(1) {
             let (_, parts) = super::read_entries(&bytes);
             let part = |name: &str| {
                 let e = parts.iter().find(|e| e.name == name)?;
-                let b = extract(&bytes, e, MAX_PROPS).ok()?;
+                let b = reader.owned(&bytes, e, MAX_PROPS)?;
                 Some(String::from_utf8_lossy(&b).into_owned())
             };
             if let Some(xml) = part("xl/workbook.xml") {
@@ -476,10 +488,11 @@ fn sheets_and_slides(
     entries: &[ZipEntry],
     facts: &mut Vec<DocumentFact>,
     tree: &mut ParseTree,
+    reader: &MetadataReader<'_>,
 ) {
     let read = |e: &ZipEntry| {
         (e.uncompressed <= MAX_PART)
-            .then(|| extract(data, e, MAX_PART).ok())
+            .then(|| reader.owned(data, e, MAX_PART))
             .flatten()
             .map(xml_string)
     };
@@ -717,6 +730,7 @@ pub(super) fn photo_facts(
     data: &[u8],
     entries: &[ZipEntry],
     placed: fn(&str) -> bool,
+    reader: &MetadataReader<'_>,
 ) -> Vec<DocumentFact> {
     let mut out = Vec::new();
     let photos = entries
@@ -724,7 +738,7 @@ pub(super) fn photo_facts(
         .filter(|e| placed(&e.name) && e.uncompressed <= MAX_PART)
         .take(MAX_PHOTOS);
     for e in photos {
-        let Ok(bytes) = super::extract::extract_view(data, e, MAX_PART) else {
+        let Some(bytes) = reader.view(data, e, MAX_PART) else {
             continue;
         };
         let facts = if bytes.starts_with(&[0xFF, 0xD8]) {

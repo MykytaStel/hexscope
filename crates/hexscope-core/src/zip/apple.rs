@@ -6,8 +6,11 @@
 //! addresses), with which app and when (`com.apple.quarantine`), and the
 //! tags someone gave it in the Finder.
 
+use super::ZipEntry;
+#[cfg(test)]
+use super::extract;
+use super::metadata_reader::MetadataReader;
 use super::office::DocumentFact;
-use super::{ZipEntry, extract};
 
 /// AppleDouble entries read, and how large each may be.
 const MAX_FILES: usize = 200;
@@ -22,7 +25,11 @@ pub(crate) fn is_apple_double(name: &str) -> bool {
 }
 
 /// Where the archive's files were downloaded from, and their Finder tags.
-pub(crate) fn mac_facts(data: &[u8], entries: &[ZipEntry]) -> Vec<DocumentFact> {
+pub(super) fn mac_facts(
+    data: &[u8],
+    entries: &[ZipEntry],
+    reader: &MetadataReader<'_>,
+) -> Vec<DocumentFact> {
     let (mut downloaded, mut tagged) = (Vec::new(), Vec::new());
     let (mut first_download, mut first_tag) = (None, None);
     for e in entries
@@ -30,7 +37,7 @@ pub(crate) fn mac_facts(data: &[u8], entries: &[ZipEntry]) -> Vec<DocumentFact> 
         .filter(|e| is_apple_double(&e.name) && !e.is_dir() && e.uncompressed <= MAX_SIZE)
         .take(MAX_FILES)
     {
-        let Ok(bytes) = extract(data, e, MAX_SIZE) else {
+        let Some(bytes) = reader.owned(data, e, MAX_SIZE) else {
             continue;
         };
         let file = described(&e.name);

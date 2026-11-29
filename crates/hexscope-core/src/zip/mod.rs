@@ -11,6 +11,9 @@ pub(crate) mod apple;
 pub(crate) mod docs;
 mod extract;
 mod fields;
+#[cfg(test)]
+mod metadata_budget_tests;
+mod metadata_reader;
 pub(crate) mod odf;
 pub(crate) mod office;
 pub(crate) mod revise;
@@ -22,6 +25,7 @@ pub(crate) mod write;
 use crate::fixed::fixed;
 use crate::model::{ByteRange, NodeId, NodeKind, ParseTree, Value};
 use crate::reader::Reader;
+use crate::resource::{BudgetError, ResourceBudget};
 pub use extract::{
     BudgetedExtractError, ExtractError, extract, extract_budgeted, extract_compressed,
     extract_compressed_budgeted,
@@ -103,14 +107,38 @@ pub fn is_zip(data: &[u8]) -> bool {
 
 /// Parses a ZIP archive. Never fails: damage is recorded as nodes.
 pub fn parse_zip(data: &[u8]) -> ZipDocument {
+    let reader = metadata_reader::MetadataReader::new(None);
+    parse_zip_with_reader(data, &reader)
+}
+
+/// Opt-in aggregate admission for ZIP metadata extraction. A typed budget
+/// failure returns no document, so incomplete metadata cannot be mistaken
+/// for a complete inspection. The existing structural and per-entry caps
+/// remain in force; structural tree work and XML allocations are not metered.
+pub fn parse_zip_budgeted(
+    data: &[u8],
+    budget: &mut ResourceBudget,
+) -> Result<ZipDocument, BudgetError> {
+    budget.check_depth(0)?;
+    let reader = metadata_reader::MetadataReader::new(Some(budget));
+    let document = parse_zip_with_reader(data, &reader);
+    reader.finish()?;
+    Ok(document)
+}
+
+fn parse_zip_with_reader(data: &[u8], reader: &metadata_reader::MetadataReader<'_>) -> ZipDocument {
     let (mut tree, entries) = read_entries(data);
-    let mut facts = office::document_facts(data, &entries, &mut tree);
-    let odf = odf::is_odf(data, &entries);
+    let mut facts = office::document_facts(data, &entries, &mut tree, reader);
+    let odf = if reader.is_budgeted() {
+        odf::is_odf_with_reader(data, &entries, reader)
+    } else {
+        odf::is_odf(data, &entries)
+    };
     if odf {
-        facts.extend(odf::odf_facts(data, &entries));
-        facts.extend(office::photo_facts(data, &entries, odf::is_picture));
+        facts.extend(odf::odf_facts(data, &entries, reader));
+        facts.extend(office::photo_facts(data, &entries, odf::is_picture, reader));
     }
-    facts.extend(apple::mac_facts(data, &entries));
+    facts.extend(apple::mac_facts(data, &entries, reader));
     ZipDocument {
         tree,
         entries,

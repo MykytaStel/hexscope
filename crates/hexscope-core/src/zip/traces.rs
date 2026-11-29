@@ -7,6 +7,7 @@
 //! of a clean copy, with the numbers of the editing sessions that tie a
 //! Word document to others written in the same sittings.
 
+use super::metadata_reader::MetadataReader;
 use super::office::{DocumentFact, MAX_PART, attribute, find_tag, tags};
 use super::{ZipEntry, extract};
 
@@ -92,12 +93,16 @@ fn people(xml: &str) -> Vec<String> {
 }
 
 /// The facts the parts above hold, each at its entry.
-pub(super) fn trace_facts(data: &[u8], entries: &[ZipEntry]) -> Vec<DocumentFact> {
+pub(super) fn trace_facts(
+    data: &[u8],
+    entries: &[ZipEntry],
+    reader: &MetadataReader<'_>,
+) -> Vec<DocumentFact> {
     let mut facts = Vec::new();
     let mut printers: Vec<String> = Vec::new();
     let mut printer_node = None;
     for e in entries.iter().filter(|e| e.uncompressed <= MAX_PART) {
-        let read = || extract(data, e, MAX_PART).ok();
+        let read = || reader.owned(data, e, MAX_PART);
         let mut push = |kind, text: String| {
             facts.push(DocumentFact {
                 kind,
