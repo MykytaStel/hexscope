@@ -163,6 +163,7 @@ fn every_exif_tag_is_explained() {
     }
 }
 
+#[cfg(feature = "explain")]
 #[test]
 fn explanations_are_one_plain_sentence_and_links_are_https() {
     // About two lines of the inspector: the longest, TIFF's, is 215 bytes.
@@ -184,6 +185,7 @@ fn explanations_are_one_plain_sentence_and_links_are_https() {
 /// The page finds a sentence and its citation by key in what `every`
 /// lists: each part of every file must be there, and no two different
 /// explanations may share a key.
+#[cfg(feature = "explain")]
 #[test]
 fn every_explanation_given_is_listed_and_keys_name_one_sentence() {
     let named = |d: &Doc| (d.key, d.text, d.spec.map(|s| (s.cite, s.url)));
@@ -207,6 +209,30 @@ fn every_explanation_given_is_listed_and_keys_name_one_sentence() {
                     "{:?} in {name}: {:?} is not listed by every()",
                     n.label,
                     d.text
+                );
+            }
+        }
+    }
+}
+
+// Reduced builds retain stable keys, not the sentence or citation strings.
+#[cfg(not(feature = "explain"))]
+#[test]
+fn every_explanation_key_is_listed_without_text() {
+    let keys: std::collections::BTreeSet<_> =
+        every().into_iter().map(|(_, doc)| doc.key).collect();
+    assert!(!keys.is_empty());
+
+    for (name, bytes) in fixtures().into_iter().chain(damaged()) {
+        let doc = parse(&bytes);
+        let tree = doc.tree();
+        for n in tree.nodes() {
+            if let Some(d) = describe(tree, n.id, doc.format()) {
+                assert!(
+                    keys.contains(&d.key),
+                    "{:?} in {name}: key {} is not listed by every()",
+                    n.label,
+                    d.key
                 );
             }
         }
