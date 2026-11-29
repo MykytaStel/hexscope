@@ -11,9 +11,9 @@ pub(crate) mod apple;
 pub(crate) mod docs;
 mod extract;
 mod fields;
-mod metadata_reader;
 #[cfg(test)]
 mod metadata_budget_tests;
+mod metadata_reader;
 pub(crate) mod odf;
 pub(crate) mod office;
 pub(crate) mod revise;
