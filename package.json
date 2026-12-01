@@ -24,7 +24,7 @@
   },
   "packageManager": "pnpm@11.25.0",
   "devDependencies": {
-    "exiftool-vendored.pl": "13.59.2"
+    "exiftool-vendored.pl": "13.64.0"
   },
   "engines": {
     "node": ">=24"
