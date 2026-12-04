@@ -6,11 +6,13 @@ Source: successful branch-push CI run [45529398110](https://github.com/MykytaSte
 | --- | ---: | ---: |
 | media | 176422 | 178000 |
 | pdf | 227779 | 229000 |
-| docs | 238387 | 240000 |
+| docs | 238387 | 243000 |
 | audio | 166766 | 168000 |
 | raster | 214454 | 216000 |
 
-Run `pnpm build` then `pnpm perf:size --check` (or `pnpm perf:size --json`) to collect comparable candidate evidence. Vite's gzip estimate is not the CI measurement. No budget increases in this slice.
+The docs ceiling rose to 243000 in 0.25-B: aggregate ZIP metadata accounting added 1122 gzip bytes on CI (239831 at #264, 240953 at #265). The 2047 bytes above that measurement cover the partial-evidence wrapper (#266); re-measure before raising it again.
+
+Run `pnpm build` then `pnpm perf:size --check` (or `pnpm perf:size --json`) to collect comparable candidate evidence. Vite's gzip estimate is not the CI measurement. That slice included no budget increases.
 
 Memory changes are structural, not measured RSS claims: released presentation allocations can be reused by the WASM allocator, but linear memory does not shrink; the sparse movie view still reserves the full logical file length. Measure physical-device peak memory and repeated open/clean/back cycles before claiming improvements in RSS or larger supported files. Documents not prefetched must be opened online once before offline use.
 
