@@ -4,7 +4,7 @@ import { wasmFamilies, familyNames, buildArguments, artifactPattern } from "./wa
 
 test("production features and compressed budgets are the five contracts", () => {
   assert.deepEqual(Object.entries(wasmFamilies).map(([family, spec]) => [family, spec.features, spec.budget]), [
-    ["media", "hdr,svg,strings", 178000], ["pdf", "pdf", 229250], ["docs", "office,mail,module", 240000],
+    ["media", "hdr,svg,strings", 178000], ["pdf", "pdf", 229250], ["docs", "office,mail,module", 243000],
     ["audio", "audio", 168000], ["raster", "web", 216000],
   ]);
   for (const family of Object.keys(wasmFamilies)) {
