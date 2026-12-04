@@ -181,6 +181,17 @@ impl BudgetedZipInspection {
             _ => unreachable!("budgeted ZIP inspection always contains a ZIP"),
         }
     }
+
+    /// The ordinary document and the typed stop, for the document-level
+    /// dispatcher, which admits one root before choosing a format. Keeping
+    /// the limitation beside the document prevents a silent downgrade to a
+    /// complete-looking summary.
+    pub(crate) fn into_parts(self) -> (ZipDocument, Option<BudgetError>) {
+        match self.document {
+            Document::Zip(zip) => (zip, self.limitation),
+            _ => unreachable!("budgeted ZIP inspection always contains a ZIP"),
+        }
+    }
 }
 
 /// Inspect ZIP metadata while retaining validated evidence after a resource
@@ -193,12 +204,22 @@ pub fn inspect_zip_budgeted(
     budget: &mut ResourceBudget,
 ) -> Result<BudgetedZipInspection, BudgetError> {
     budget.check_depth(0)?;
+    Ok(inspect_zip_admitted(data, budget))
+}
+
+/// The same inspection after the caller admitted the root checkpoint. The
+/// document-level dispatcher uses it so one budget covers detection and the
+/// archive, without a second root charge for every format.
+pub(crate) fn inspect_zip_admitted(
+    data: &[u8],
+    budget: &mut ResourceBudget,
+) -> BudgetedZipInspection {
     let reader = metadata_reader::MetadataReader::new(Some(budget));
     let document = parse_zip_with_reader(data, &reader);
-    Ok(BudgetedZipInspection {
+    BudgetedZipInspection {
         document: Document::Zip(document),
         limitation: reader.finish().err(),
-    })
+    }
 }
 
 fn parse_zip_with_reader(data: &[u8], reader: &metadata_reader::MetadataReader<'_>) -> ZipDocument {

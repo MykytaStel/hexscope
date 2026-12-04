@@ -11,7 +11,9 @@ use crate::jpeg::{self, JpegDocument, parse_jpeg};
 use crate::model::{ByteRange, NodeKind, ParseTree};
 use crate::pdf::{self, PdfDocument, parse_pdf};
 use crate::png::{PngDocument, parse_png};
+use crate::resource::{BudgetError, ResourceBudget};
 use crate::rtf::{self, RtfDocument, parse_rtf};
+use crate::summary::{Summary, summary_of};
 use crate::svg::{self, SvgDocument, parse_svg};
 use crate::tiff::{self, TiffDocument, parse_tiff_file};
 use crate::video::{self, VideoDocument, parse_video};
@@ -129,6 +131,13 @@ impl Document {
 /// Parses any file. Never fails: an unrecognised format still yields a tree
 /// that says so, and names the format when its signature is familiar.
 pub fn parse(data: &[u8]) -> Document {
+    parse_with(data, |bytes| Document::Zip(parse_zip(bytes)))
+}
+
+/// The shared dispatch: `zip_document` builds the archive when the file is
+/// one, so the budgeted entry can meter that format without keeping a second
+/// copy of the signature order.
+fn parse_with(data: &[u8], zip_document: impl FnOnce(&[u8]) -> Document) -> Document {
     // "PNG" in bytes 1-3 is enough: a signature damaged elsewhere — by a
     // text-mode transfer, say — is a broken PNG, not an unknown file.
     if data.get(1..4) == Some(b"PNG") {
@@ -169,7 +178,7 @@ pub fn parse(data: &[u8]) -> Document {
     // After the images, whose files may carry a ZIP on their end: an
     // archive is what the file is only when nothing earlier claimed it.
     if cfg!(feature = "office") && zip::is_zip(data) {
-        return Document::Zip(parse_zip(data));
+        return zip_document(data);
     }
     // A document in Rich Text Format: text, but opened by its own signature.
     if cfg!(feature = "office") && rtf::is_rtf(data) {
@@ -190,6 +199,58 @@ pub fn parse(data: &[u8]) -> Document {
         return Document::Eml(parse_eml(data));
     }
     Document::Unknown(unknown(data))
+}
+
+/// A parsed file and the first resource stop, if any. Only measured stages
+/// can set the limitation; a format that is not metered yet keeps its
+/// ordinary summary.
+#[derive(Debug)]
+pub struct BudgetedDocument {
+    document: Document,
+    limitation: Option<BudgetError>,
+}
+
+impl BudgetedDocument {
+    pub fn document(&self) -> &Document {
+        &self.document
+    }
+
+    /// The first typed resource stop, or `None` when the measured work fit.
+    pub fn limitation(&self) -> Option<BudgetError> {
+        self.limitation
+    }
+
+    /// The ordinary summary, forced incomplete by a resource stop. A limit
+    /// is a tool limitation, not evidence of damage.
+    pub fn summary(&self) -> Summary {
+        let mut summary = summary_of(&self.document);
+        if self.limitation.is_some() {
+            summary.complete = false;
+        }
+        summary
+    }
+}
+
+/// Parses with one operation budget. The root checkpoint is admitted once;
+/// today ZIP metadata reads are the only metered stage, so other formats
+/// return the same document as [`parse`] with no limitation. A metered stop
+/// retains the evidence already read instead of being downgraded to damage.
+pub fn parse_budgeted(
+    data: &[u8],
+    budget: &mut ResourceBudget,
+) -> Result<BudgetedDocument, BudgetError> {
+    budget.check_depth(0)?;
+    let mut limitation = None;
+    let document = parse_with(data, |bytes| {
+        let inspection = zip::inspect_zip_admitted(bytes, budget);
+        let (zip, stop) = inspection.into_parts();
+        limitation = stop;
+        Document::Zip(zip)
+    });
+    Ok(BudgetedDocument {
+        document,
+        limitation,
+    })
 }
 
 /// Signatures of formats people are likely to drop in, so the answer can be
@@ -343,6 +404,9 @@ pub(crate) fn docs(label: &str) -> Option<Doc> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "office")]
+    use crate::resource::ResourceKind;
+    use crate::resource::{ResourceAmounts, ResourceLimits};
 
     #[test]
     fn metadata_facts_are_available_without_office_formats() {
@@ -361,11 +425,15 @@ mod tests {
         assert_eq!(parse(&png).format(), Format::Png);
         assert_eq!(parse(&[0xFF, 0xD8, 0xFF, 0xE0]).format(), Format::Jpeg);
         assert_eq!(parse(b"hello").format(), Format::Unknown);
+        #[cfg(feature = "office")]
         assert_eq!(parse(b"PK\x03\x04 and the rest").format(), Format::Zip);
+        #[cfg(feature = "office")]
         assert_eq!(parse(b"PK\x05\x06").format(), Format::Zip);
+        #[cfg(feature = "pdf")]
         assert_eq!(parse(b"%PDF-1.7 ...").format(), Format::Pdf);
         assert_eq!(parse(b"\0\0\0\x10ftypheic\0\0\0\0").format(), Format::Heif);
         assert_eq!(parse(b"\0\0\0\x10ftypisom\0\0\0\0").format(), Format::Video);
+        #[cfg(feature = "module")]
         assert_eq!(parse(b"\0asm\x01\0\0\0").format(), Format::Wasm);
     }
 
@@ -423,5 +491,88 @@ mod tests {
         ] {
             assert!(!parse(data).tree().is_empty());
         }
+    }
+
+    #[cfg(feature = "office")]
+    fn generous_budget() -> ResourceBudget {
+        ResourceBudget::new(ResourceLimits {
+            totals: ResourceAmounts {
+                read_bytes: u64::MAX,
+                allocation_bytes: u64::MAX,
+                nodes: u64::MAX,
+                expanded_bytes: u64::MAX,
+                work_units: u64::MAX,
+            },
+            max_depth: 1,
+        })
+    }
+
+    #[cfg(feature = "office")]
+    fn all_properties_docx() -> Vec<u8> {
+        std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/all-office-properties.docx"
+        ))
+        .expect("office fixture")
+    }
+
+    #[cfg(feature = "office")]
+    #[test]
+    fn a_resource_stop_marks_a_metered_document_partial_without_damage() {
+        use crate::coverage::CoverageStatus;
+        use crate::docs::Concern;
+        let bytes = all_properties_docx();
+        let mut limits = generous_budget().limits();
+        limits.totals.expanded_bytes = 0;
+        let mut budget = ResourceBudget::new(limits);
+        let inspected = parse_budgeted(&bytes, &mut budget).expect("root admitted");
+        assert!(matches!(
+            inspected.limitation(),
+            Some(BudgetError::Exhausted {
+                kind: ResourceKind::ExpandedBytes,
+                ..
+            })
+        ));
+        assert_eq!(inspected.document().format(), Format::Zip);
+        let summary = inspected.summary();
+        assert_eq!(summary.inspection_status(), CoverageStatus::Partial);
+        assert_eq!(summary.count(Concern::Damage), 0);
+    }
+
+    #[cfg(feature = "office")]
+    #[test]
+    fn an_unspent_budget_keeps_the_legacy_summary() {
+        let bytes = all_properties_docx();
+        let mut budget = generous_budget();
+        let inspected = parse_budgeted(&bytes, &mut budget).expect("root admitted");
+        assert_eq!(inspected.limitation(), None);
+        assert_eq!(inspected.summary(), summary_of(&parse(&bytes)));
+        assert!(budget.used().expanded_bytes > 0);
+    }
+
+    #[test]
+    fn an_unmetered_format_keeps_its_summary_under_a_spent_budget() {
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        let mut budget = ResourceBudget::new(ResourceLimits {
+            totals: ResourceAmounts::default(),
+            max_depth: 1,
+        });
+        let inspected = parse_budgeted(&png, &mut budget).expect("root admitted");
+        assert_eq!(inspected.limitation(), None);
+        assert_eq!(inspected.summary(), summary_of(&parse(&png)));
+        assert_eq!(budget.used(), ResourceAmounts::default());
+    }
+
+    #[test]
+    fn a_cancelled_budget_stops_before_dispatch() {
+        let mut budget = ResourceBudget::new(ResourceLimits {
+            totals: ResourceAmounts::default(),
+            max_depth: 0,
+        });
+        budget.cancel();
+        assert!(matches!(
+            parse_budgeted(b"\x89PNG", &mut budget),
+            Err(BudgetError::Cancelled)
+        ));
     }
 }
