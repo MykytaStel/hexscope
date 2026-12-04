@@ -104,3 +104,29 @@ follow-up work; no successful result implies exhaustive format coverage.
 cargo test -p hexscope-core --all-features zip::metadata_budget_tests
 cargo test -p hexscope-core --no-default-features zip::metadata_budget_tests
 ```
+
+## 0.25-B — partial evidence without false completion
+
+`zip::inspect_zip_budgeted` returns a `BudgetedZipInspection` after the
+root is admitted. It retains the tree, entries and supported findings,
+together with the first typed budget limitation. Its `summary()` uses the
+existing Core summary and forces incomplete coverage when a limitation is
+present, without manufacturing a damage problem. A cancelled root returns
+an error before parsing. The existing strict `parse_zip_budgeted` contract
+is preserved via `into_result()`, which rejects a resource-limited result.
+
+Independent property, body, ODF and photo findings already read are retained.
+If a resource stop interrupts an aggregate stage (sheets/slides, embedded
+documents, Office traces, or AppleDouble), discard that stage's findings
+rather than report a prefix count as the final total. Earlier findings and
+real structural diagnostics remain. The ordinary unrestricted parser keeps
+its existing finding order and behavior.
+
+This is an opt-in Core interface. No CLI or WASM wire-format change and no
+new default policy. Structural parsing, CPU and actual heap are still not
+metered. Other legacy extraction limitations are not newly classified by
+this slice. The typed limitation is available on the wrapper, not yet on
+the serialized CLI/WASM summary.
+
+Focused regressions: `cargo test -p hexscope-core --all-features zip::metadata_budget_tests`
+and the same command with `--no-default-features`.
