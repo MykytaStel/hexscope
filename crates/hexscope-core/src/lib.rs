@@ -50,7 +50,7 @@ pub mod wasm;
 pub mod webp;
 pub mod zip;
 
-pub use document::{Document, Format, parse};
+pub use document::{BudgetedDocument, Document, Format, parse, parse_budgeted};
 pub use model::{ByteRange, Node, NodeId, NodeKind, ParseTree, Value};
 pub use png::{PngDocument, parse_png};
 pub use reader::{ReadError, Reader};

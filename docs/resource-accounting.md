@@ -130,3 +130,22 @@ the serialized CLI/WASM summary.
 
 Focused regressions: `cargo test -p hexscope-core --all-features zip::metadata_budget_tests`
 and the same command with `--no-default-features`.
+
+## 0.25-C — one budget through the document dispatcher
+
+`document::parse_budgeted` admits the root checkpoint once, then reuses the
+budgeted ZIP inspection when the shared dispatcher picks an archive. It
+returns a `BudgetedDocument` with the parsed document, the first typed
+limitation and a summary forced incomplete by that limitation. The unmetered
+`document::parse` delegates to the same dispatcher, so the signature order
+has one definition and a budgeted call cannot drift from an ordinary one.
+
+Only ZIP metadata reads are metered in this slice: every other format returns
+the legacy document with no limitation. Structural parsing, XML allocation,
+decoder work and actual heap remain unmetered. No CLI, WASM, wire-format or
+default-policy change is introduced; callers still supply explicit limits.
+The reduced-feature dispatch test no longer expects ZIP, PDF or WebAssembly
+detection when those families are compiled out.
+
+Focused regressions: `cargo test -p hexscope-core --all-features document::tests`
+and the same command with `--no-default-features`.
