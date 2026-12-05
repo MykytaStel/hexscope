@@ -1,10 +1,7 @@
 //! A local, value-free summary of parser coverage across files.
 
 use hexscope_core::{
-    coverage::CoverageScorecard,
-    document::{Document, parse},
-    summary::summary_of,
-    video::parse_video_gapped,
+    coverage::CoverageScorecard, document::Document, summary::summary_of, video::parse_video_gapped,
 };
 use serde_json::json;
 use std::{fs, path::PathBuf, process::ExitCode, time::Instant};
@@ -42,7 +39,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                 None => {
                     let data = super::input::read(&path)
                         .map_err(|e| format!("{}: {e}", path.display()))?;
-                    summary_of(&parse(&data))
+                    super::inspect::summary(&data)
                 }
             };
         scorecard.record(&summary, input_bytes, start.elapsed());

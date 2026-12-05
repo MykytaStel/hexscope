@@ -15,6 +15,7 @@ mod batch_report;
 mod coverage;
 mod film;
 mod input;
+mod inspect;
 mod menu;
 mod mosaic;
 mod movie;
@@ -24,7 +25,6 @@ mod receipt;
 use hexscope_core::Document;
 use hexscope_core::clean::{CleanOptions, clean_video_gapped, clean_with};
 use hexscope_core::docs::Concern;
-use hexscope_core::document::parse;
 use hexscope_core::naming::{Misnamed, misnamed};
 use hexscope_core::repair::repair;
 use hexscope_core::summary::{Summary, summarize, summary_of};
@@ -330,9 +330,9 @@ fn check(args: &[String]) -> Result<ExitCode, String> {
             ),
             None => {
                 let data = input::read(&path).map_err(failed_to_read)?;
-                let doc = parse(&data);
-                let mis = misnamed(&path.display().to_string(), &doc, &data);
-                (summary_of(&doc), mis)
+                let inspected = inspect::document(&data);
+                let mis = misnamed(&path.display().to_string(), inspected.document(), &data);
+                (inspected.summary(), mis)
             }
         };
         let mis = mis.as_ref();

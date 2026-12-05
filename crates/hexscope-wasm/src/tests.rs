@@ -38,6 +38,40 @@ fn audio_metadata_and_incomplete_status_cross_the_wasm_boundary() {
 }
 
 #[test]
+fn the_browser_limits_leave_a_measured_office_fixture_complete() {
+    let bytes = docx("../hexscope-core/tests/fixtures/all-office-properties.docx");
+    let parsed = parse(&bytes);
+    assert_eq!(parsed.format(), "zip");
+    assert!(parsed.metadata_complete());
+}
+
+#[test]
+fn a_metadata_limit_crosses_the_wasm_boundary_as_incomplete() {
+    let bytes = docx("../hexscope-core/tests/fixtures/all-office-properties.docx");
+    let limits = ResourceLimits {
+        totals: ResourceAmounts {
+            read_bytes: 0,
+            allocation_bytes: 0,
+            nodes: u64::MAX,
+            expanded_bytes: 0,
+            work_units: u64::MAX,
+        },
+        max_depth: 1,
+    };
+    let (doc, limitation) = parse_with_limits(&bytes, limits);
+    assert!(limitation.is_some());
+    let parsed = parsed(
+        doc,
+        SourceBytes::Borrowed(&bytes),
+        bytes.len() as u64,
+        true,
+        limitation,
+    );
+    assert_eq!(parsed.format(), "zip");
+    assert!(!parsed.metadata_complete());
+}
+
+#[test]
 fn every_array_describes_every_node() {
     let parsed = parse(&fixture("basn2c08.png"));
     let n = parsed.starts.len();

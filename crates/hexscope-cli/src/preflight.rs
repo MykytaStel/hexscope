@@ -1,7 +1,6 @@
 //! Local policy profiles and value-free clean-copy plans.
 use hexscope_core::{
     policy::Policy,
-    summary::summary_of,
     verification::{planned_removal_kinds, snapshot},
 };
 use serde_json::{Value, json};
@@ -69,7 +68,7 @@ pub fn run(args: &[String], policy_mode: bool) -> Result<ExitCode, String> {
         .enumerate()
     {
         let data = super::input::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let summary = summary_of(&hexscope_core::parse(&data));
+        let summary = super::inspect::summary(&data);
         if let Some(policy) = &policy {
             let result = policy.evaluate(&summary);
             failed |= !result.passed();

@@ -229,6 +229,12 @@ impl BudgetedDocument {
         }
         summary
     }
+
+    /// Split into the parsed document and the typed stop, for a caller that
+    /// carries its own summary or wire fields.
+    pub fn into_parts(self) -> (Document, Option<BudgetError>) {
+        (self.document, self.limitation)
+    }
 }
 
 /// Parses with one operation budget. The root checkpoint is admitted once;

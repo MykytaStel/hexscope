@@ -9,6 +9,7 @@
 
 use hexscope_core::clean::{CleanOptions, clean_video_gapped, clean_with};
 use hexscope_core::docs::describe;
+use hexscope_core::document::parse_budgeted;
 use hexscope_core::exif::PhotoFacts;
 use hexscope_core::inflate::{
     BlockKind, Checkpoint, CheckpointSink, Decoder, InflateError, InflateEvent, Step, inflate,
@@ -16,10 +17,11 @@ use hexscope_core::inflate::{
 use hexscope_core::map::{composition, entropy as window_entropy};
 use hexscope_core::model::{NodeKind, ParseTree, Value};
 use hexscope_core::png::{MAX_PIXEL_BYTES, PngDocument};
+use hexscope_core::resource::{BudgetError, ResourceAmounts, ResourceBudget, ResourceLimits};
 use hexscope_core::verification::VerificationSnapshot;
 use hexscope_core::video::{Gap, parse_video_gapped};
 use hexscope_core::zip::{ExtractError, ZipEntry, extract, extract_compressed};
-use hexscope_core::{Document, Format, parse as parse_any};
+use hexscope_core::{Document, Format};
 use wasm_bindgen::prelude::*;
 
 /// Separates entries in the joined label and value strings. It is a control
@@ -130,15 +132,39 @@ pub use pdf::{
 };
 use tables::{DocTables, ZipState};
 
+/// Aggregate limits for one document inspection. The browser caps a
+/// non-streaming input at 128 MiB, so 256 MiB of reads covers repeated and
+/// nested reads, and 512 MiB of expanded output leaves measured large
+/// workbooks complete while bounding pathological combinations.
+const METADATA_LIMITS: ResourceLimits = ResourceLimits {
+    totals: ResourceAmounts {
+        read_bytes: 256 * 1024 * 1024,
+        allocation_bytes: 512 * 1024 * 1024,
+        nodes: u64::MAX,
+        expanded_bytes: 512 * 1024 * 1024,
+        work_units: u64::MAX,
+    },
+    max_depth: 1,
+};
+
+fn parse_with_limits(bytes: &[u8], limits: ResourceLimits) -> (Document, Option<BudgetError>) {
+    let mut budget = ResourceBudget::new(limits);
+    parse_budgeted(bytes, &mut budget)
+        .expect("the fixed metadata limits always admit the root checkpoint")
+        .into_parts()
+}
+
 /// Parses a file of any supported format. Never throws: damage is reported
 /// as warning and error nodes, and an unsupported format still gets a tree.
 #[wasm_bindgen]
 pub fn parse(bytes: &[u8]) -> Parsed {
+    let (doc, limitation) = parse_with_limits(bytes, METADATA_LIMITS);
     parsed(
-        parse_any(bytes),
+        doc,
         SourceBytes::Borrowed(bytes),
         bytes.len() as u64,
         true,
+        limitation,
     )
 }
 
@@ -147,8 +173,8 @@ pub fn parse(bytes: &[u8]) -> Parsed {
 #[wasm_bindgen(js_name = parseOwned)]
 pub fn parse_owned(bytes: Vec<u8>) -> Parsed {
     let len = bytes.len() as u64;
-    let doc = parse_any(&bytes);
-    parsed(doc, SourceBytes::Owned(bytes), len, true)
+    let (doc, limitation) = parse_with_limits(&bytes, METADATA_LIMITS);
+    parsed(doc, SourceBytes::Owned(bytes), len, true, limitation)
 }
 
 /// Parses a file without retaining a second full copy of a ZIP source. The
@@ -157,8 +183,8 @@ pub fn parse_owned(bytes: Vec<u8>) -> Parsed {
 #[wasm_bindgen(js_name = parseOwnedExternal)]
 pub fn parse_owned_external(bytes: Vec<u8>) -> Parsed {
     let len = bytes.len() as u64;
-    let doc = parse_any(&bytes);
-    parsed(doc, SourceBytes::Owned(bytes), len, false)
+    let (doc, limitation) = parse_with_limits(&bytes, METADATA_LIMITS);
+    parsed(doc, SourceBytes::Owned(bytes), len, false, limitation)
 }
 
 enum SourceBytes<'a> {
@@ -215,12 +241,19 @@ pub fn parse_movie(bytes: &[u8], gaps_at: &[f64]) -> Parsed {
         SourceBytes::Borrowed(bytes),
         len,
         true,
+        None,
     )
 }
 
-fn parsed(doc: Document, source: SourceBytes<'_>, len: u64, retain_zip_source: bool) -> Parsed {
+fn parsed(
+    doc: Document,
+    source: SourceBytes<'_>,
+    len: u64,
+    retain_zip_source: bool,
+    limitation: Option<BudgetError>,
+) -> Parsed {
     let summary = hexscope_core::summary::summary_of(&doc);
-    let metadata_complete = summary.complete;
+    let metadata_complete = summary.complete && limitation.is_none();
     let verification = hexscope_core::verification::snapshot(&summary);
     let docs = DocTables::build(doc.tree(), doc.format());
     let slices: Vec<f64> = composition(doc.tree(), doc.format(), len)

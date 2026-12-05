@@ -188,3 +188,22 @@ What the numbers say:
 A limit of the order of hundreds of MiB bounds pathological combinations while
 leaving every measured input complete; the exact numbers belong to the caller,
 because the browser caps input at 128 MiB and the CLI at 512 MiB.
+
+## 0.25-C — default caller limits
+
+The browser and the command line now pass explicit aggregate limits to
+`document::parse_budgeted` for ZIP metadata:
+
+| caller | reads | expanded and allocation | depth |
+| --- | ---: | ---: | ---: |
+| browser | 256 MiB | 512 MiB | 1 |
+| command line | 1 GiB | 2 GiB | 1 |
+
+The browser input cap is 128 MiB, and the measured 100-sheet workbook expanded
+to 85 MB, so 512 MiB leaves measured large documents complete. The command
+line admits inputs up to 512 MiB and keeps the same multiple. Depth one is the
+existing embedded-archive traversal.
+
+A file that reaches a limit is reported incomplete (partial), not damaged;
+findings already read are kept. Non-ZIP formats, clean copies and repairs stay
+unmetered. The counters are cumulative requests, not heap or peak memory.
