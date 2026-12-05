@@ -11,6 +11,12 @@ change what the CLI's JSON says. How a version is made: [docs/releasing.md](docs
 What is merged but not released yet is in [`changes/`](changes/), with one
 file per change; `node scripts/changelog.mjs` shows how it will read here.
 
+## [0.25.0] — 2026-12-05
+
+### Changed
+
+- **Very large Office documents and archives stop at an aggregate metadata limit**: the page admits 512 MiB of expanded metadata and 256 MiB of reads per file; the command line admits 2 GiB and 1 GiB. A file that reaches a limit is reported incomplete, not damaged, and findings already read are kept. Typical documents are far below these limits.
+
 ## [0.24.0] — 2026-11-28
 
 ### Added
@@ -1177,7 +1183,8 @@ photos, videos, PDFs, Office documents, emails, archives and WebAssembly in
 the browser; says what each gives away; makes clean, redacted and repaired
 copies; and a CLI and GitHub Action for the same checks in CI.
 
-[Unreleased]: https://github.com/MykytaStel/hexscope/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/MykytaStel/hexscope/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/MykytaStel/hexscope/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/MykytaStel/hexscope/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/MykytaStel/hexscope/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/MykytaStel/hexscope/compare/v0.21.0...v0.22.0
