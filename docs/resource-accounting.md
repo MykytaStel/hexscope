@@ -149,3 +149,61 @@ detection when those families are compiled out.
 
 Focused regressions: `cargo test -p hexscope-core --all-features document::tests`
 and the same command with `--no-default-features`.
+
+## 0.25-C — measuring before choosing default limits
+
+`cargo run -p hexscope-core --example budget_report -- FILE...` prints what a
+complete ZIP metadata inspection asks for under effectively unlimited limits:
+read, expanded and allocation bytes, plus any limitation. It is a maintainer
+tool, not a policy: it never decides which limits a caller should use.
+
+Measurements on macOS arm64, release build. The small inputs are the committed
+fixtures; the two synthetic inputs are described below the table.
+
+| input | bytes | read | expanded | time |
+| --- | ---: | ---: | ---: | ---: |
+| report.docx | 3 696 | 1 120 | 2 417 | — |
+| all-office-properties.docx | 108 208 | 107 504 | 109 117 | — |
+| tracked.docx | 18 637 | 15 824 | 17 527 | — |
+| windows.xlsx | 2 436 | 1 263 | 2 522 | — |
+| keynote.pptx | 42 166 | 2 626 | 6 916 | — |
+| lease.odt | 118 755 | 117 582 | 122 077 | — |
+| 100-sheet workbook | 228 153 | 215 284 | 85 013 534 | 0.9 s |
+| photo document | 134 220 165 | 134 217 878 | 134 217 878 | 0.1 s |
+
+The workbook has 100 worksheets of about 850 KB of XML each. The photo document
+has 16 stored 8 MiB JPEGs and is 128 MiB, the browser input cap.
+
+What the numbers say:
+
+- Stored media is charged about one read and one expanded byte per input byte.
+- Spreadsheet metadata can expand far beyond the input: 228 KB became 85 MB.
+- Read bytes stay at or below the input for these inputs. Nested or repeated
+  reads can exceed it, so a read limit should not be exactly the input size.
+- Release-mode work is fast: 85 MB of XML parsed in under a second. An
+  aggregate limit guards pathological combinations, not ordinary large files.
+- Every measured input fit an effectively unlimited budget. A default is
+  therefore a caller policy decision, not a parser requirement.
+
+A limit of the order of hundreds of MiB bounds pathological combinations while
+leaving every measured input complete; the exact numbers belong to the caller,
+because the browser caps input at 128 MiB and the CLI at 512 MiB.
+
+## 0.25-C — default caller limits
+
+The browser and the command line now pass explicit aggregate limits to
+`document::parse_budgeted` for ZIP metadata:
+
+| caller | reads | expanded and allocation | depth |
+| --- | ---: | ---: | ---: |
+| browser | 256 MiB | 512 MiB | 1 |
+| command line | 1 GiB | 2 GiB | 1 |
+
+The browser input cap is 128 MiB, and the measured 100-sheet workbook expanded
+to 85 MB, so 512 MiB leaves measured large documents complete. The command
+line admits inputs up to 512 MiB and keeps the same multiple. Depth one is the
+existing embedded-archive traversal.
+
+A file that reaches a limit is reported incomplete (partial), not damaged;
+findings already read are kept. Non-ZIP formats, clean copies and repairs stay
+unmetered. The counters are cumulative requests, not heap or peak memory.

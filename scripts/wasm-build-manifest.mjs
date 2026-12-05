@@ -4,7 +4,8 @@ export const wasmFamilies = Object.freeze({
   media: Object.freeze({ crate: "hexscope-wasm", features: "hdr,svg,strings", budget: 178000 }),
   // The 0.24.0 crate identity changes codegen layout by 165 gzip bytes with
   // unchanged parser sources; keep the speed-oriented inflater profile.
-  pdf: Object.freeze({ crate: "hexscope-wasm", features: "pdf", budget: 229250 }),
+  // 0.25-C's shared document dispatcher adds 99 more: 229096 -> 229195 on CI.
+  pdf: Object.freeze({ crate: "hexscope-wasm", features: "pdf", budget: 229500 }),
   // 0.25-B aggregate ZIP metadata accounting adds 1122 gzip bytes to the
   // Office, ODF and AppleDouble readers: 239831 before #265, 240953 after.
   // The 2047 bytes above that cover the partial-evidence wrapper (#266).
