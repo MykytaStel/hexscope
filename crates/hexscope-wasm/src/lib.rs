@@ -9,6 +9,7 @@
 
 use hexscope_core::clean::{CleanOptions, clean_video_gapped, clean_with};
 use hexscope_core::docs::describe;
+#[cfg(feature = "office")]
 use hexscope_core::document::parse_budgeted;
 use hexscope_core::exif::PhotoFacts;
 use hexscope_core::inflate::{
@@ -17,7 +18,9 @@ use hexscope_core::inflate::{
 use hexscope_core::map::{composition, entropy as window_entropy};
 use hexscope_core::model::{NodeKind, ParseTree, Value};
 use hexscope_core::png::{MAX_PIXEL_BYTES, PngDocument};
-use hexscope_core::resource::{BudgetError, ResourceAmounts, ResourceBudget, ResourceLimits};
+use hexscope_core::resource::BudgetError;
+#[cfg(feature = "office")]
+use hexscope_core::resource::{ResourceAmounts, ResourceBudget, ResourceLimits};
 use hexscope_core::verification::VerificationSnapshot;
 use hexscope_core::video::{Gap, parse_video_gapped};
 use hexscope_core::zip::{ExtractError, ZipEntry, extract, extract_compressed};
@@ -136,6 +139,7 @@ use tables::{DocTables, ZipState};
 /// non-streaming input at 128 MiB, so 256 MiB of reads covers repeated and
 /// nested reads, and 512 MiB of expanded output leaves measured large
 /// workbooks complete while bounding pathological combinations.
+#[cfg(feature = "office")]
 const METADATA_LIMITS: ResourceLimits = ResourceLimits {
     totals: ResourceAmounts {
         read_bytes: 256 * 1024 * 1024,
@@ -147,6 +151,7 @@ const METADATA_LIMITS: ResourceLimits = ResourceLimits {
     max_depth: 1,
 };
 
+#[cfg(feature = "office")]
 fn parse_with_limits(bytes: &[u8], limits: ResourceLimits) -> (Document, Option<BudgetError>) {
     let mut budget = ResourceBudget::new(limits);
     parse_budgeted(bytes, &mut budget)
@@ -154,11 +159,23 @@ fn parse_with_limits(bytes: &[u8], limits: ResourceLimits) -> (Document, Option<
         .into_parts()
 }
 
+/// The budgeted metadata path exists only with the archive family. Modules
+/// built without it keep the budget code out of their download.
+#[cfg(feature = "office")]
+fn parse_document(bytes: &[u8]) -> (Document, Option<BudgetError>) {
+    parse_with_limits(bytes, METADATA_LIMITS)
+}
+
+#[cfg(not(feature = "office"))]
+fn parse_document(bytes: &[u8]) -> (Document, Option<BudgetError>) {
+    (hexscope_core::parse(bytes), None)
+}
+
 /// Parses a file of any supported format. Never throws: damage is reported
 /// as warning and error nodes, and an unsupported format still gets a tree.
 #[wasm_bindgen]
 pub fn parse(bytes: &[u8]) -> Parsed {
-    let (doc, limitation) = parse_with_limits(bytes, METADATA_LIMITS);
+    let (doc, limitation) = parse_document(bytes);
     parsed(
         doc,
         SourceBytes::Borrowed(bytes),
@@ -173,7 +190,7 @@ pub fn parse(bytes: &[u8]) -> Parsed {
 #[wasm_bindgen(js_name = parseOwned)]
 pub fn parse_owned(bytes: Vec<u8>) -> Parsed {
     let len = bytes.len() as u64;
-    let (doc, limitation) = parse_with_limits(&bytes, METADATA_LIMITS);
+    let (doc, limitation) = parse_document(&bytes);
     parsed(doc, SourceBytes::Owned(bytes), len, true, limitation)
 }
 
@@ -183,7 +200,7 @@ pub fn parse_owned(bytes: Vec<u8>) -> Parsed {
 #[wasm_bindgen(js_name = parseOwnedExternal)]
 pub fn parse_owned_external(bytes: Vec<u8>) -> Parsed {
     let len = bytes.len() as u64;
-    let (doc, limitation) = parse_with_limits(&bytes, METADATA_LIMITS);
+    let (doc, limitation) = parse_document(&bytes);
     parsed(doc, SourceBytes::Owned(bytes), len, false, limitation)
 }
 

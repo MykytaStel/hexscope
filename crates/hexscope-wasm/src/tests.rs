@@ -37,6 +37,7 @@ fn audio_metadata_and_incomplete_status_cross_the_wasm_boundary() {
     assert!(!parsed.metadata_complete());
 }
 
+#[cfg(feature = "office")]
 #[test]
 fn the_browser_limits_leave_a_measured_office_fixture_complete() {
     let bytes = docx("../hexscope-core/tests/fixtures/all-office-properties.docx");
@@ -45,6 +46,7 @@ fn the_browser_limits_leave_a_measured_office_fixture_complete() {
     assert!(parsed.metadata_complete());
 }
 
+#[cfg(feature = "office")]
 #[test]
 fn a_metadata_limit_crosses_the_wasm_boundary_as_incomplete() {
     let bytes = docx("../hexscope-core/tests/fixtures/all-office-properties.docx");
