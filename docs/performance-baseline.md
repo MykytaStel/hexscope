@@ -5,12 +5,14 @@ Source: successful branch-push CI run [45529398110](https://github.com/MykytaSte
 | Module | Baseline bytes | CI limit |
 | --- | ---: | ---: |
 | media | 176422 | 178000 |
-| pdf | 227779 | 229000 |
+| pdf | 227779 | 229500 |
 | docs | 238387 | 243000 |
 | audio | 166766 | 168000 |
 | raster | 214454 | 216000 |
 
 The docs ceiling rose to 243000 in 0.25-B: aggregate ZIP metadata accounting added 1122 gzip bytes on CI (239831 at #264, 240953 at #265). The 2047 bytes above that measurement cover the partial-evidence wrapper (#266); re-measure before raising it again.
+
+The pdf ceiling rose to 229500 in 0.25-C: the shared document dispatcher adds 99 gzip bytes to this family (229096 before the defaults, 229195 after). The 305 bytes above that measurement are headroom for the next change.
 
 Run `pnpm build` then `pnpm perf:size --check` (or `pnpm perf:size --json`) to collect comparable candidate evidence. Vite's gzip estimate is not the CI measurement. That slice included no budget increases.
 
