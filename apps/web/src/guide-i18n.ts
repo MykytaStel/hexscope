@@ -957,6 +957,8 @@ const guideEntries: [string, string][] = [
   ["Workstation right-click cleaning rollout (macOS / Windows / Linux)", "Налаштування очистки правою кнопкою на робочих станціях (macOS / Windows / Linux)"],
   ["30-minute walkthrough + 30 days of direct follow-up support", "30-хвилинний розбір + 30 днів прямої підтримки"],
   ["Book 48-hour setup", "Замовити налаштування за 48 годин"],
+  ["Preview your compliance policy", "Спробуйте конструктор політики комплаєнсу"],
+  ["Pick an industry profile to see which hidden metadata hexscope blocks before a file leaves your team. Toggle risk groups to tailor the policy.", "Оберіть галузевий профіль, щоб побачити, які приховані метадані блокує hexscope до відправки файла. Вмикайте або вимикайте групи ризиків, щоб адаптувати політику."],
   ["Why security and legal teams choose hexscope", "Чому команди безпеки та юристи обирають hexscope"],
   ["Nothing leaves your network.", "Нічого не залишає вашу мережу."],
   ["Files are parsed locally by a deterministic Rust engine — no cloud API, no third-party data processor agreement needed.", "Файли розбираються локально детермінованим рушієм на Rust — без хмарних API й без передачі даних третім сторонам."],

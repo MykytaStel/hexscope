@@ -95,3 +95,39 @@ test("Ukrainian teams page opens feedback dialog with prefill", async ({ page })
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("textarea.feedback-message")).toHaveValue(/Team License \(\$149\/year\)/);
 });
+
+test("interactive policy builder switches presets, toggles risk groups, and prefills CI setup", async ({ page }) => {
+  await page.goto("./teams");
+  const builder = page.locator("#policy-builder");
+  await expect(builder).toBeVisible();
+
+  // Default preset is Legal & M&A (32 rules).
+  await expect(builder.locator('[data-preset="legal"]')).toHaveAttribute("aria-selected", "true");
+  await expect(builder.locator(".builder-file")).toHaveText("legal-ma.json");
+  await expect(builder.locator(".builder-count")).toHaveText("32 blocked rules");
+
+  // Switch to Newsroom & OSINT (31 rules).
+  await builder.locator('[data-preset="newsroom"]').click();
+  await expect(builder.locator(".builder-file")).toHaveText("newsroom-osint.json");
+  await expect(builder.locator(".builder-count")).toHaveText("31 blocked rules");
+
+  // Toggle off Email routing headers (4 rules) -> 27 rules.
+  await builder.locator('[data-group="email-headers"]').uncheck();
+  await expect(builder.locator(".builder-count")).toHaveText("27 blocked rules");
+
+  // Verify Ko-fi Shop checkout link inside the builder.
+  await expect(builder.locator('a[href="https://ko-fi.com/mykytacherven/shop"]')).toBeVisible();
+
+  // Click "Configure this in our CI ($490)" -> prefilled with active profile and count.
+  await builder.locator('[data-builder-setup="newsroom"]').click();
+  const dialog = page.locator("dialog.feedback");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("textarea.feedback-message")).toHaveValue(/newsroom-osint\.json, 27 rules/);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  // Switch to Ukrainian and verify builder labels localize.
+  await page.getByRole("button", { name: "Перемкнути мову на українську" }).click();
+  await expect(page).toHaveURL(/\/uk\/teams$/);
+  await expect(page.locator("#policy-builder [data-preset='legal']")).toContainText("Юридичні фірми та M&A");
+  await expect(page.locator("#policy-builder .builder-count")).toContainText("правил блокування");
+});
