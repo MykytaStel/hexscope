@@ -46,6 +46,7 @@ const UK: Record<string, string> = {
   "Findings remain in the copy": "У копії залишилися дані",
   "Copy not fully checked": "Копію перевірено не повністю",
   "Write to the developer": "Написати розробнику",
+  "For teams": "Для команд",
   "Support the project": "Підтримати проєкт",
   // What every article adds for itself (page.ts), on a /uk/ page too, where the articles' own copy is not loaded.
   "On this page": "На цій сторінці",
