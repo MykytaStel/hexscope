@@ -30,9 +30,19 @@ countVisit();
 const ways = document.getElementById("support-ways");
 if (ways) showWays(ways);
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-feedback]")) b.addEventListener("click", () => openFeedback({ kind: "idea" }));
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-feedback-teams]")) {
+  b.addEventListener("click", () => {
+    const topic = b.dataset.feedbackTeams?.trim() || "Teams & Compliance inquiry";
+    openFeedback({
+      kind: "idea",
+      prefill: `${topic}\n\nTeam / company:\nWhat we need:\n`,
+    });
+  });
+}
 
 // At the end of every article: a way to tell the developer, and to thank them.
 const article = document.querySelector<HTMLElement>(".story-text");
+const isTeamsPage = /(?:^|\/)teams(?:\.html)?$/.test(location.pathname);
 if (article && !ways) {
   const foot = document.createElement("p");
   foot.className = "story-foot story-reach";
@@ -44,7 +54,14 @@ if (article && !ways) {
   // Beside the article: /support, or /uk/support from a Ukrainian page.
   support.href = "support";
   support.textContent = "Support the project";
-  foot.append(write, document.createTextNode(" · "), support);
+  if (isTeamsPage) {
+    foot.append(write, document.createTextNode(" · "), support);
+  } else {
+    const teams = document.createElement("a");
+    teams.href = "teams";
+    teams.textContent = "For teams";
+    foot.append(write, document.createTextNode(" · "), teams, document.createTextNode(" · "), support);
+  }
   article.append(foot);
 }
 

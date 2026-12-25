@@ -920,6 +920,30 @@ const guideEntries: [string, string][] = [
   ["Photos already taken keep their location: only new ones are affected.", "Уже зроблені фото зберігають геолокацію: зміна стосується лише нових."],
   ["A photo can say where it was taken twice: in its file — the location, the time, the phone — and in the picture itself. What to check and remove before you send a photo from a place that should stay unknown. In your browser, nothing is uploaded.", "Фото може видати місце зйомки двічі: у файлі — геолокація, час, телефон — і на самому зображенні. Що перевірити й прибрати, перш ніж надсилати фото з місця, яке має лишитися невідомим. У браузері, нічого не передається."],
   ["The location, time and phone in the file, and the signs, skyline and reflections in the picture: what to check before you send it.", "Геолокація, час і телефон у файлі та вивіски, силует міста й відображення на зображенні: що перевірити перед надсиланням."],
+
+  // Teams & Compliance page.
+  ["For teams", "Для команд"],
+  ["For teams & compliance", "Для команд і комплаєнсу"],
+  ["hexscope for Teams & Compliance", "hexscope для команд і комплаєнсу"],
+  ["Keep sensitive metadata out of every file your team sends", "Приберіть чутливі метадані з кожного файла, який надсилає ваша команда"],
+  ["Law firms, newsrooms, HR teams, NGOs, and engineering organizations use hexscope to catch hidden PDF text, document revision history, author names, and GPS coordinates before files go out — 100% locally, with zero cloud uploads.", "Юридичні фірми, редакції, HR-команди, НГО та інженерні організації використовують hexscope, щоб виявляти прихований текст у PDF, історію правок, імена авторів і GPS-координати до відправлення файлів — 100% локально, без завантаження у хмару."],
+  ["Plans for professionals and teams", "Тарифи для фахівців і команд"],
+  ["The web app and CLI remain free and open source. Paid tiers fund development and give your organization ready-to-deploy policies, commercial invoices, and hands-on setup.", "Вебзастосунок і CLI залишаються безкоштовними та з відкритим кодом. Платні плани фінансують розвиток і дають вашій організації готові політики, комерційні рахунки та налаштування під ключ."],
+  ["Compliance Policy Pack", "Пакет політик комплаєнсу"],
+  ["one-time", "одноразово"],
+  ["/ year", "/ рік"],
+  ["For lawyers, journalists, OSINT analysts, and solo consultants who want battle-tested rules today.", "Для юристів, журналістів, OSINT-аналітиків і консультантів, яким потрібні перевірені правила вже сьогодні."],
+  ["Get the Policy Pack", "Отримати пакет політик"],
+  ["Team License & Invoice", "Командна ліцензія та рахунок"],
+  ["For companies, agencies, and legal practices that need an expenseable invoice and priority support.", "Для компаній, агенцій і юридичних практик, яким потрібен офіційний рахунок для бухгалтерії та пріоритетна підтримка."],
+  ["Request team invoice", "Запросити рахунок для команди"],
+  ["Done-For-You CI & Gate Setup", "Налаштування CI-гейту під ключ"],
+  ["Delivered in 48 hours. We configure an automated pre-publication metadata gate across your repos and workstations.", "Готово за 48 годин. Налаштовуємо автоматичний гейт перевірки метаданих у ваших репозиторіях і на робочих станціях."],
+  ["Book 48-hour setup", "Замовити налаштування за 48 годин"],
+  ["Why security and legal teams choose hexscope", "Чому команди безпеки та юристи обирають hexscope"],
+  ["Common questions", "Поширені запитання"],
+  ["Try hexscope now", "Спробувати hexscope зараз"],
+  ["Using hexscope at work?", "Використовуєте hexscope у роботі?"],
 ];
 
 export const GUIDE_UK: Record<string, string> = Object.fromEntries(
