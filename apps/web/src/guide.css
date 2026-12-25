@@ -426,3 +426,155 @@
   justify-content: center;
   min-height: var(--control-height);
 }
+
+/* Interactive Compliance Policy Builder on /teams. */
+.policy-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--surface-radius);
+  background: var(--panel);
+}
+
+.builder-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.builder-tab {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.builder-tab[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.builder-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.builder-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.builder-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  background: var(--bg);
+}
+
+.builder-group input[type="checkbox"] {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.builder-group-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.builder-group-text strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.builder-group-text small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.builder-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.builder-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.builder-file {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.builder-count {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.builder-code {
+  margin: 0;
+  padding: 12px;
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+  color: var(--text);
+}
+
+.builder-cli {
+  margin: 0;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+
+.builder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.builder-actions .btn {
+  min-height: var(--control-height);
+}

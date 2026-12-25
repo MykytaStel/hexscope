@@ -4,6 +4,7 @@ import { currentLocale, installLocale, languageButton, loadUkrainian, registerLa
 import { countVisit } from "./count";
 import { openFeedback } from "./feedback";
 import { showWays } from "./support";
+import { mountPolicyBuilder } from "./policy-builder";
 
 const written = writtenIn();
 installLocale();
@@ -29,6 +30,8 @@ countVisit();
 
 const ways = document.getElementById("support-ways");
 if (ways) showWays(ways);
+const builder = document.getElementById("policy-builder");
+if (builder) mountPolicyBuilder(builder);
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-feedback]")) b.addEventListener("click", () => openFeedback({ kind: "idea" }));
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-feedback-teams]")) {
   b.addEventListener("click", () => {
