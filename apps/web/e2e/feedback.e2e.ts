@@ -117,5 +117,6 @@ test("the support page offers ways to help, and every guide ends with a way to w
   await expect(page).toHaveURL(/\/support$/);
   await page.goto("./exif-viewer");
   await expect(page.locator(".story-reach")).toContainText("Write to the developer");
-  await expect(page.locator(".story-reach a")).toHaveAttribute("href", "support");
+  await expect(page.locator('.story-reach a[href="teams"]')).toBeVisible();
+  await expect(page.locator('.story-reach a[href="support"]')).toBeVisible();
 });
