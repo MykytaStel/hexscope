@@ -126,6 +126,7 @@ export default defineConfig({
         compared: page("metadata-removers-compared.html"),
         sensitive: page("photos-from-sensitive-places.html"),
         support: page("support.html"),
+        teams: page("teams.html"),
         // What the host answers, with a 404, for an address that is no page.
         notfound: page("404.html"),
       },

@@ -56,7 +56,7 @@ export function deviceName(ua: string): string {
 }
 
 /** Opens the dialog; `report` is the open file's structure report, offered with a box to tick. */
-export function openFeedback(options: { kind?: Kind; report?: string } = {}): void {
+export function openFeedback(options: { kind?: Kind; report?: string; prefill?: string } = {}): void {
   const dialog = el("dialog", "report feedback");
   const form = el("form", "feedback-form");
   form.noValidate = true;
@@ -69,6 +69,7 @@ export function openFeedback(options: { kind?: Kind; report?: string } = {}): vo
   message.rows = 6;
   message.maxLength = 4000;
   message.required = true;
+  if (options.prefill) message.value = options.prefill;
   message.setAttribute("aria-label", translateText("Your message", currentLocale()));
   const choices: [Kind, string][] = [
     ["bug", "Something is wrong"],

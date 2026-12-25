@@ -354,3 +354,75 @@
     min-height: 44px;
   }
 }
+
+/* Teams & Compliance pricing tiers on /teams. */
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.tier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--surface-radius);
+  background: var(--panel);
+}
+
+.tier-card--featured {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+}
+
+.tier-name {
+  margin: 0;
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.tier-price {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tier-price strong {
+  font-size: 28px;
+  line-height: 1.1;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.tier-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.story-text .tier-list {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.tier-cta {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.tier-cta .btn {
+  width: 100%;
+  justify-content: center;
+  min-height: var(--control-height);
+}
