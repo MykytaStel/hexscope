@@ -10,18 +10,18 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.64.1",
-    "@types/node": "^24.19.2",
-    "postcss": "8.5.32",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
+    "postcss": "8.5.35",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/ukr": "^1.0.0",
-    "lucide": "^1.64.0",
+    "lucide": "^1.96.0",
     "tesseract.js": "^7.0.0"
   }
 }
